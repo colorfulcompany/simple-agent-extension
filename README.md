@@ -150,6 +150,7 @@ simple-agent-extension clean
 simple-agent-extension build
 simple-agent-extension deploy
 simple-agent-extension agents
+simple-agent-extension dist
 ```
 
 `build` (and therefore `deploy`) runs `clean` first, so an artifact whose source package was removed is not deployed again. `clean` removes `<build-root>/<agent>/` for each targeted Agent only. It does not remove anything already deployed.
@@ -172,6 +173,34 @@ simple-agent-extension build --agent copilot --agent opencode
 `--agent` narrows which Agents a run operates on. It does not declare distribution, so it does not change an artifact's scope.
 
 `--force` is valid only with `deploy`. It creates deployment directories for an Agent whose configuration root is not already present.
+
+### Distributing skills through skills.sh
+
+`dist` publishes your skills so others can install them with [`npx skills add`](https://github.com/vercel-labs/skills) and find them on [skills.sh](https://skills.sh). Only skills that work with any Agent are published; no Agent setup is needed.
+
+1. Run `dist` at the root of the Git repository you publish from. When `packages/` is not there, point `--source-root` at it.
+
+   ```sh
+   simple-agent-extension dist                         # packages/ -> dist/
+   simple-agent-extension dist --source-root path/to/packages
+   ```
+
+   Each skill becomes `dist/<name>/` with `SKILL.md` and its bundled files, and `dist` is listed in `skills.sh.json` so `npx skills` finds it. A skill with `deploy_to`, `adaptive`, or `static.agents` is skipped with its reason on stderr.
+
+2. Check the result. `dist` does not enforce the [Agent Skills specification](https://agentskills.io/specification); keeping names unique and frontmatter valid is up to you. Use the tools of the ecosystem instead:
+
+   ```sh
+   npx skills add . --list               # what will be installable
+   skills-ref validate dist/<name>       # https://github.com/agentskills/agentskills/tree/main/skills-ref
+   ```
+
+3. Commit `dist/` and `skills.sh.json`, push, then install:
+
+   ```sh
+   npx skills add owner/repo --skill <name>
+   ```
+
+`dist` removes the whole dist root before writing, and refuses a `--dist-root` that holds the working directory, the source root, or the build root.
 
 ### External Agent registrations
 

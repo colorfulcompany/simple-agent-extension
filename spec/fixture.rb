@@ -23,6 +23,10 @@ module Fixture
       File.join(root, "build")
     end
 
+    def dist_root
+      File.join(root, "dist")
+    end
+
     def close
       FileUtils.rm_rf(root)
     end
@@ -72,6 +76,23 @@ module Fixture
     else
       context = workspace
       copy("deploy-to-packages", to: context.source_root)
+      context
+    end
+  rescue
+    context&.close
+    raise
+  end
+
+  # @yield [String] workspace containing `source/`
+  def dist_workspace
+    if block_given?
+      workspace do |dir|
+        copy("dist-packages/portable", to: File.join(source_root(dir), "portable"))
+        yield dir
+      end
+    else
+      context = workspace
+      copy("dist-packages/portable", to: File.join(context.source_root, "portable"))
       context
     end
   rescue

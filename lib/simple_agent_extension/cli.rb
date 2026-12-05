@@ -18,21 +18,26 @@ module SimpleAgentExtension
       "clean" => "Remove artifacts from the build root",
       "build" => "Clean, then compile artifacts into the build root",
       "deploy" => "Build artifacts, then deploy them to Agents",
-      "agents" => "List Agent names that can be targeted"
+      "agents" => "List Agent names that can be targeted",
+      "dist" => "Write Agent-independent skills in Agent Skills format"
     }.freeze
 
     def self.run(arguments, output: $stdout, error: $stderr)
       new(output: output, error: error).run(arguments)
     end
 
-    def initialize(output:, error:)
+    # @param [String] working_directory guarded by dist and where it lists
+    #   the dist root in skills.sh.json
+    def initialize(output:, error:, working_directory: Dir.pwd)
       @output = output
       @error = error
+      @working_directory = working_directory
     end
 
-    # Only errors this CLI defines, and the one OptionParser raises for a
-    # misspelled option, are reduced to a message. Everything else passes
-    # through with its class, origin, and backtrace intact.
+    # Only errors this CLI defines, the one OptionParser raises for a
+    # misspelled option, and a --dist-root that would remove its inputs are
+    # reduced to a message. Everything else passes through with its class,
+    # origin, and backtrace intact.
     #
     # CommandError has to be listed first: it is a UsageError, so the wider
     # clause would take it otherwise.
@@ -47,12 +52,12 @@ module SimpleAgentExtension
 
       command = command(arguments)
       validate_options(command, options)
-      AgentDirectoryLoader.new(options[:agent_directories]).load
+      AgentDirectoryLoader.new(options[:agent_directories]).load unless command == "dist"
       run_command(command, options)
       0
     rescue CommandError => error
       report_failure(error, usage: parser)
-    rescue OptionParser::ParseError, UsageError => error
+    rescue OptionParser::ParseError, UsageError, Distributor::InvalidDistributionRoot => error
       report_failure(error)
     end
 
@@ -85,6 +90,7 @@ module SimpleAgentExtension
       {
         source_root: File.expand_path("packages"),
         build_root: File.expand_path("build"),
+        dist_root: File.expand_path("dist"),
         agents: [],
         agent_directories: [],
         force: false,
@@ -104,6 +110,9 @@ module SimpleAgentExtension
         end
         parser.on("--build-root DIRECTORY", "Build artifact root (default: ./build)") do |directory|
           options[:build_root] = File.expand_path(directory)
+        end
+        parser.on("--dist-root DIRECTORY", "Skill distribution root, replaced by dist (default: ./dist)") do |directory|
+          options[:dist_root] = File.expand_path(directory)
         end
         parser.on("--agent NAME", "Clean, build, or deploy only NAME (repeatable)") do |name|
           options[:agents] << name
@@ -150,9 +159,8 @@ module SimpleAgentExtension
     end
 
     def validate_options(command, options)
-      return unless options[:force] && command != "deploy"
-
-      raise UsageError, "--force is only valid for deploy"
+      raise UsageError, "--force is only valid for deploy" if options[:force] && command != "deploy"
+      raise UsageError, "--agent is not valid for dist" if command == "dist" && !options[:agents].empty?
     end
 
     def run_command(command, options)
@@ -174,6 +182,25 @@ module SimpleAgentExtension
       when "deploy"
         @output.puts runner.build(agents: options[:agents])
         print_deployments(runner.deploy(agents: options[:agents], force: options[:force]))
+      when "dist"
+        print_distribution(
+          *runner.dist(dist_root: options[:dist_root], repository_root: @working_directory),
+          dist_root: options[:dist_root]
+        )
+      end
+    end
+
+    # A skipped skill is not a failure: most packages hold skills that need
+    # an Agent. Each one is still named, so an author can see why.
+    def print_distribution(written, skipped, config_path, dist_root:)
+      @output.puts written
+      if config_path
+        @output.puts config_path
+      else
+        @error.puts "#{SkillsShConfig::FILE_NAME} not updated: #{dist_root} is outside the working directory"
+      end
+      skipped.each do |skip|
+        @error.puts "skipped #{skip.extension.package}/#{skip.extension.type}: #{skip.reasons.join("; ")}"
       end
     end
 

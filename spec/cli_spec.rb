@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "fileutils"
+require "json"
 require "open3"
 require "rbconfig"
 require "stringio"
@@ -142,6 +143,22 @@ describe "simple-agent-extension" do
       }
     end
   end
+
+  it "dists Agent-independent skills and names each skipped one" do
+    Fixture.dist_workspace do |workspace|
+      limited_skill = File.join(workspace, "source", "limited-skill", "skill")
+      FileUtils.mkdir_p(limited_skill)
+      File.write(File.join(limited_skill, "SKILL.md"), "---\ndescription: Limited skill.\n---\nbody\n")
+      File.write(File.join(limited_skill, "metadata.yaml"), "deploy_to: opencode\n")
+
+      stdout, stderr, status = invoke(workspace, "dist", "--source-root", "source")
+
+      assert { status.success? }
+      assert { stdout == "#{File.realpath(workspace)}/dist/portable\n#{File.realpath(workspace)}/skills.sh.json\n" }
+      assert { JSON.parse(File.read(File.join(workspace, "skills.sh.json"))) == {"paths" => ["./dist"]} }
+      assert { stderr == "skipped limited-skill/skill: deploy_to limits it to opencode\n" }
+    end
+  end
 end
 
 module SimpleAgentExtension
@@ -219,6 +236,45 @@ module SimpleAgentExtension
           status = CLI.new(output: StringIO.new, error: error).run(["build", "--force"])
 
           assert { status == 1 && error.string == "--force is only valid for deploy\n" }
+        end
+      end
+
+      describe "when --agent is given to dist" do
+        it "reports the mistake alone" do
+          error = StringIO.new
+          status = CLI.new(output: StringIO.new, error: error).run(["dist", "--agent", "copilot"])
+
+          assert { status == 1 && error.string == "--agent is not valid for dist\n" }
+        end
+      end
+
+      describe "when --dist-root contains the source root" do
+        it "refuses before removing anything" do
+          Fixture.dist_workspace do |workspace|
+            error = StringIO.new
+            status = CLI.new(output: StringIO.new, error: error).run(
+              ["dist", "--source-root", File.join(workspace, "source"), "--dist-root", workspace]
+            )
+
+            assert { status == 1 && error.string == "--dist-root must not hold the source root: #{workspace}\n" }
+            assert { File.directory?(File.join(workspace, "source")) }
+          end
+        end
+      end
+
+      describe "when --agent-dir is given to dist" do
+        it "does not load Agent registrations" do
+          Fixture.dist_workspace do |workspace|
+            output = StringIO.new
+            error = StringIO.new
+            status = CLI.new(output: output, error: error, working_directory: workspace).run(
+              ["dist", "--source-root", File.join(workspace, "source"), "--dist-root", File.join(workspace, "dist"),
+                "--agent-dir", File.join(workspace, "missing-agents")]
+            )
+
+            assert { status == 0 && !error.string.include?("missing-agents") }
+            assert { File.directory?(File.join(workspace, "dist", "portable")) }
+          end
         end
       end
     end
