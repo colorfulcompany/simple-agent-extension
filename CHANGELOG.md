@@ -1,4 +1,4 @@
-## [Unreleased]
+## [0.3.0] 2026-12-05
 
 - feat: `dist` subcommand writes Agent-independent skills in Agent Skills format for skills.sh, and lists the dist root in `skills.sh.json`
 
