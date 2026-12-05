@@ -1,3 +1,7 @@
+## [Unreleased]
+
+- feat: `dist` subcommand writes Agent-independent skills in Agent Skills format for skills.sh, and lists the dist root in `skills.sh.json`
+
 ## [0.2.4] 2026-11-16
 
 - chore: remove the bundled `deep-review` source package
