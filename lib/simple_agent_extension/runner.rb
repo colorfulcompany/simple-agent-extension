@@ -80,6 +80,29 @@ module SimpleAgentExtension
       [build(agents: agents), deploy(agents: agents, force: force)]
     end
 
+    # Writes every source skill that needs no Agent as an Agent Skills
+    # specification directory, then lists the dist root in skills.sh.json at
+    # the repository root. The configured Agents play no part.
+    #
+    # @param [String] dist_root removed and rewritten
+    # @param [String] repository_root where skills.sh.json lives; dist_root
+    #   must not hold it
+    # @return [Array(Array<String>, Array<Distributor::Skipped>, String, nil)]
+    #   written directories, skipped skills, and the skills.sh.json path, nil
+    #   when dist_root lies outside repository_root
+    # @raise [Distributor::InvalidDistributionRoot] before anything is removed
+    def dist(dist_root:, repository_root: Dir.pwd)
+      Distributor.validate_dist_root!(
+        dist_root: dist_root,
+        source_root: @source_root,
+        build_root: @build_root,
+        working_directory: repository_root
+      )
+      written, skipped = Distributor.new(dist_root: dist_root).distribute(source_extensions)
+
+      [written, skipped, SkillsShConfig.new(repository_root: repository_root).add(dist_root)]
+    end
+
     private
 
     def source_extensions

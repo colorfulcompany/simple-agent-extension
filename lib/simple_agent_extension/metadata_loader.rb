@@ -62,6 +62,11 @@ module SimpleAgentExtension
       Metadata.from(section("static").dig("agents", agent_name) || {})
     end
 
+    # @return [Array<String>] Agents that have Agent-specific static fragments
+    def agent_static_names
+      (section("static")["agents"] || {}).keys.map(&:to_s)
+    end
+
     private
 
     def section(name)
